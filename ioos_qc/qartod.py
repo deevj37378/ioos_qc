@@ -58,6 +58,26 @@ def check_span(arr: Sequence[Real]) -> span:
     return span(*sorted(arr))
 
 
+def check_open_span(arr: Sequence[Real | None]) -> span:
+    """Check a span that may leave one of its bounds open.
+
+    Like ``check_span``, but ``None`` is accepted as the lower or upper bound
+    and is replaced by ``-inf`` or ``+inf``. This is needed for one-sided
+    thresholds, such as a maximum current speed with no minimum. Spans with
+    two numeric bounds are sorted, as in ``check_span``.
+    """
+    isfixedlength(arr, 2)
+    minv, maxv = arr
+    if minv is None and maxv is None:
+        msg = "At least one bound of the span must be set, got (None, None)"
+        raise ValueError(msg)
+    if minv is None:
+        return span(-np.inf, maxv)
+    if maxv is None:
+        return span(minv, np.inf)
+    return span(*sorted(arr))
+
+
 @add_flag_metadata(
     standard_name="aggregate_quality_flag",
     long_name="Aggregate Quality Flag",
@@ -398,8 +418,8 @@ def location_bounds_test(
 )
 def gross_range_test(
     inp: Sequence[Real],
-    fail_span: tuple[Real, Real],
-    suspect_span: tuple[Real, Real] | None = None,
+    fail_span: tuple[Real | None, Real | None],
+    suspect_span: tuple[Real | None, Real | None] | None = None,
 ) -> np.ma.core.MaskedArray:
     """Checks that values are within reasonable range bounds.
 
@@ -413,8 +433,11 @@ def gross_range_test(
         Input data as a numeric numpy array or a list of numbers.
     fail_span
         2-tuple range which to flag outside data as FAIL.
+        Either bound can be ``None`` to leave that side of the range open,
+        e.g. ``(None, 250)`` only flags values above 250.
     suspect_span
         2-tuple range which to flag outside data as SUSPECT. [optional]
+        Either bound can be ``None``, as for ``fail_span``.
 
     Returns
     -------
@@ -432,9 +455,19 @@ def gross_range_test(
         fill_value=np.uint64(999999),
                 dtype=uint8)
 
+    Some QARTOD manuals define only a maximum or a minimum. Use ``None`` for
+    the open side of the range:
+
+    >>> flags = gross_range_test(inp=[10, 150, 300], fail_span=(None, 250), suspect_span=(None, 100))
+    >>> flags
+    masked_array(data=[1, 3, 4],
+                mask=False,
+        fill_value=np.uint64(999999),
+                dtype=uint8)
+
     """
     #   Fail or "sensor" span
-    sspan = check_span(arr=fail_span)
+    sspan = check_open_span(arr=fail_span)
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -451,7 +484,7 @@ def gross_range_test(
 
     if suspect_span is not None:
         #   Suspect or "user" span
-        uspan = check_span(arr=suspect_span)
+        uspan = check_open_span(arr=suspect_span)
         if uspan.minv < sspan.minv or uspan.maxv > sspan.maxv:
             msg = f"Suspect {uspan} must fall within the Fail {sspan}"
             raise ValueError(msg)

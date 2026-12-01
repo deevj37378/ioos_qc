@@ -277,6 +277,63 @@ class QartodGrossRangeTest(unittest.TestCase):
                 suspect_span=(2, 2),
             )
 
+    def test_gross_range_open_upper_bound(self):
+        """Only a maximum is defined, e.g. a current speed limit."""
+        vals = [-500, 0, 50, 100, 150, 250, 300, np.nan]
+        result = np.ma.array([1, 1, 1, 1, 3, 3, 4, 9])
+        npt.assert_array_equal(
+            qartod.gross_range_test(
+                inp=vals,
+                fail_span=(None, 250),
+                suspect_span=(None, 100),
+            ),
+            result,
+        )
+
+    def test_gross_range_open_lower_bound(self):
+        """Only a minimum is defined, e.g. a minimum signal strength."""
+        vals = [-10, 0, 5, 10, 1000]
+        result = np.ma.array([4, 3, 3, 1, 1])
+        npt.assert_array_equal(
+            qartod.gross_range_test(
+                inp=vals,
+                fail_span=(0, None),
+                suspect_span=(10, None),
+            ),
+            result,
+        )
+
+    def test_gross_range_open_bound_matches_inf(self):
+        """``None`` behaves the same as passing an infinite bound."""
+        vals = np.array([-5.0, 1.0, 50.0, 200.0])
+        npt.assert_array_equal(
+            qartod.gross_range_test(
+                inp=vals,
+                fail_span=(None, 100),
+                suspect_span=(None, 40),
+            ),
+            qartod.gross_range_test(
+                inp=vals,
+                fail_span=(-np.inf, 100),
+                suspect_span=(-np.inf, 40),
+            ),
+        )
+
+    def test_gross_range_open_bound_bad_input(self):
+        with pytest.raises(ValueError, match="At least one bound"):
+            qartod.gross_range_test(
+                inp=np.array([5]),
+                fail_span=(None, None),
+            )
+
+        # An open suspect bound must still fall within the fail span.
+        with pytest.raises(ValueError, match="Suspect Span"):
+            qartod.gross_range_test(
+                inp=np.array([5]),
+                fail_span=(0, 100),
+                suspect_span=(None, 50),
+            )
+
     def test_gross_range_check_masked(self):
         """See if user and sensor ranges are picked up."""
         fail_span = (10, 50)
